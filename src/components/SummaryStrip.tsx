@@ -1,0 +1,196 @@
+import { ChevronRight } from 'lucide-react';
+import type { CurrencyTotals, PortfolioSummary } from '../types';
+import {
+  formatDateAR,
+  formatMoney,
+  formatMonthYearAR,
+  formatRelativeDays,
+  getSortedCurrencies,
+} from '../utils/cashflow';
+
+interface SummaryStripProps {
+  summary: PortfolioSummary;
+  hasPortfolio: boolean;
+  isLoading: boolean;
+  primaryCurrency: string;
+  onOpenNextPayment?: () => void;
+}
+
+function CurrencyStack({
+  totals,
+  emptyLabel,
+  className,
+}: {
+  totals: CurrencyTotals;
+  emptyLabel: string;
+  className: string;
+}) {
+  const currencies = getSortedCurrencies(totals);
+  if (currencies.length === 0) {
+    return <p className={className}>{emptyLabel}</p>;
+  }
+
+  return (
+    <div className="space-y-0.5">
+      {currencies.map((currency) => (
+        <p key={currency} className={className}>
+          {formatMoney(totals[currency], currency)}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+export function SummaryStrip({
+  summary,
+  hasPortfolio,
+  isLoading,
+  primaryCurrency,
+  onOpenNextPayment,
+}: SummaryStripProps) {
+  const has30DayCash = summary.countNext30Days > 0;
+  const hasFutureCash = summary.countAllFuture > 0;
+
+  if (isLoading) {
+    return (
+      <section
+        id="resumen"
+        aria-label="Resumen de cobros"
+        className="scroll-mt-20 rounded-2xl bg-[#121721] border border-[#1F2735] overflow-hidden grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#1F2735]"
+      >
+        {[0, 1, 2].map((idx) => (
+          <div key={idx} className="px-5 py-4 sm:py-5 space-y-2.5">
+            <div className="h-3.5 w-32 rounded bg-[#1C2433] animate-pulse" />
+            <div className="h-8 w-44 rounded bg-[#1C2433] animate-pulse" />
+            <div className="h-3.5 w-36 rounded bg-[#18202E] animate-pulse" />
+          </div>
+        ))}
+      </section>
+    );
+  }
+
+  const nextTotalsText = getSortedCurrencies(summary.nextPaymentTotals)
+    .map((c) => formatMoney(summary.nextPaymentTotals[c], c))
+    .join(' · ');
+
+  const nextAssetsCount = summary.nextPaymentTickers.length;
+  const nextAssetsLabel = nextAssetsCount === 1 ? '1 activo' : `${nextAssetsCount} activos`;
+  const formattedNextDate = summary.nextPaymentDate ? formatDateAR(summary.nextPaymentDate) : null;
+  const canOpenNextPayment = Boolean(formattedNextDate && onOpenNextPayment);
+
+  const nextSublineTitle =
+    formattedNextDate && summary.nextPaymentDays !== null
+      ? `${formatRelativeDays(summary.nextPaymentDays)} · ${nextAssetsLabel}${nextTotalsText ? ` · ${nextTotalsText}` : ''}`
+      : undefined;
+
+  const nextPaymentContent = (
+    <div className="min-w-0 flex-1 flex flex-col justify-between h-full">
+      <p className="text-[13px] font-medium text-[#A1B0C4]">Próximo cobro</p>
+      <div className="mt-1.5">
+        <p
+          className={`font-mono tabular-nums text-2xl sm:text-[26px] leading-tight font-semibold ${
+            formattedNextDate ? 'text-[#F1F5F9]' : 'text-[#64748B]'
+          }`}
+        >
+          {formattedNextDate ?? '—'}
+        </p>
+      </div>
+      <p className="mt-1.5 text-xs text-[#8292A8] truncate" title={nextSublineTitle}>
+        {formattedNextDate && summary.nextPaymentDays !== null ? (
+          <>
+            <span className={summary.nextPaymentDays <= 30 ? 'text-[#34D399]' : 'text-[#A1B0C4]'}>
+              {formatRelativeDays(summary.nextPaymentDays)}
+            </span>
+            <span aria-hidden="true"> · </span>
+            <span>{nextAssetsLabel}</span>
+            {nextTotalsText && (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span className="font-mono tabular-nums text-[#CBD5E1]">{nextTotalsText}</span>
+              </>
+            )}
+          </>
+        ) : (
+          'Sin fecha próxima'
+        )}
+      </p>
+    </div>
+  );
+
+  return (
+    <section
+      id="resumen"
+      aria-label="Resumen de cobros"
+      className="scroll-mt-20 rounded-2xl bg-[#121721] border border-[#1F2735] overflow-hidden grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#1F2735]"
+    >
+      {/* 1. Próximo cobro (interactive when a date exists) */}
+      {canOpenNextPayment && formattedNextDate ? (
+        <button
+          type="button"
+          onClick={onOpenNextPayment}
+          aria-label={`Ver detalle de cobros del ${formattedNextDate}`}
+          className="w-full text-left px-5 py-4 sm:py-5 flex items-center justify-between gap-3 hover:bg-[#171E2B]/70 active:bg-[#171E2B] transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#10B981]/60"
+        >
+          {nextPaymentContent}
+          <ChevronRight aria-hidden="true" className="h-4 w-4 text-[#8292A8] shrink-0" />
+        </button>
+      ) : (
+        <div className="px-5 py-4 sm:py-5 flex items-center">{nextPaymentContent}</div>
+      )}
+
+      {/* 2. Próximos 30 días */}
+      <div className="px-5 py-4 sm:py-5 flex flex-col justify-between">
+        <p className="text-[13px] font-medium text-[#A1B0C4]">Próximos 30 días</p>
+        <div className="mt-1.5">
+          {!hasPortfolio ? (
+            <p className="font-mono tabular-nums text-2xl sm:text-[26px] leading-tight font-semibold text-[#64748B]">
+              —
+            </p>
+          ) : (
+            <CurrencyStack
+              totals={summary.totalsNext30Days}
+              emptyLabel={formatMoney(0, primaryCurrency)}
+              className={`font-mono tabular-nums text-2xl sm:text-[26px] leading-tight font-semibold ${
+                has30DayCash ? 'text-[#34D399]' : 'text-[#A1B0C4]'
+              }`}
+            />
+          )}
+        </div>
+        <p className="mt-1.5 text-xs text-[#8292A8]">
+          {!hasPortfolio
+            ? 'Agregá activos para proyectar'
+            : has30DayCash
+              ? `${summary.countNext30Days} ${summary.countNext30Days === 1 ? 'cobro previsto' : 'cobros previstos'}`
+              : 'Sin cobros en los próximos 30 días'}
+        </p>
+      </div>
+
+      {/* 3. Total acumulado futuro */}
+      <div className="px-5 py-4 sm:py-5 flex flex-col justify-between">
+        <p className="text-[13px] font-medium text-[#A1B0C4]">Total acumulado futuro</p>
+        <div className="mt-1.5">
+          {!hasPortfolio ? (
+            <p className="font-mono tabular-nums text-2xl sm:text-[26px] leading-tight font-semibold text-[#64748B]">
+              —
+            </p>
+          ) : (
+            <CurrencyStack
+              totals={summary.totalsAllFuture}
+              emptyLabel={formatMoney(0, primaryCurrency)}
+              className={`font-mono tabular-nums text-2xl sm:text-[26px] leading-tight font-semibold ${
+                hasFutureCash ? 'text-[#F1F5F9]' : 'text-[#A1B0C4]'
+              }`}
+            />
+          )}
+        </div>
+        <p className="mt-1.5 text-xs text-[#8292A8]">
+          {!hasPortfolio
+            ? 'Renta y amortización pendiente'
+            : hasFutureCash && summary.lastPaymentDate
+              ? `${summary.countAllFuture} ${summary.countAllFuture === 1 ? 'cobro' : 'cobros'} · hasta ${formatMonthYearAR(summary.lastPaymentDate)}`
+              : 'Sin pagos futuros registrados'}
+        </p>
+      </div>
+    </section>
+  );
+}

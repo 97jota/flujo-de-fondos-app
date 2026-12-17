@@ -1,0 +1,6 @@
+{
+  "name": "Mi Flujo de Fondos",
+  "description": "Seguimiento de flujos de fondos, rentas y amortizaciones de bonos y obligaciones negociables de Argentina.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
