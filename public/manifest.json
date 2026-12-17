@@ -4,7 +4,7 @@
   "short_name": "Flujo Fondos",
   "description": "Seguimiento de flujos de fondos, rentas y amortizaciones de bonos y obligaciones negociables de Argentina.",
   "lang": "es-AR",
-  "start_url": "/",
+  "start_url": "./",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
