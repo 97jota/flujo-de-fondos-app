@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.app_97jota.twa",
+        "sha256_cert_fingerprints": ["9F:28:5E:C1:38:37:34:36:9E:4B:D3:90:E3:B3:BE:35:4B:47:48:2F:91:D8:E4:E3:6F:67:F8:86:40:28:DA:D8"]
+      }
+    }]
