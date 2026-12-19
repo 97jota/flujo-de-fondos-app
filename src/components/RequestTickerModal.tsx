@@ -100,7 +100,7 @@ export function RequestTickerModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-start sm:items-center justify-center bg-black/75 backdrop-blur-sm px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-6 overflow-y-auto"
+      className="fixed inset-0 z-[60] flex items-start sm:items-center justify-center bg-[var(--theme-backdrop)] backdrop-blur-sm px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-6 overflow-y-auto"
       onPointerDown={(event) => {
         pointerDownOnBackdropRef.current = event.target === event.currentTarget;
       }}
@@ -115,17 +115,17 @@ export function RequestTickerModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="request-ticker-modal-title"
-        className="w-full max-w-sm rounded-2xl bg-[#121721] border border-[#2D384C] overflow-hidden shadow-2xl shadow-black/60"
+        className="w-full max-w-sm rounded-2xl bg-surface border border-line-strong overflow-hidden shadow-[var(--theme-shadow)]"
       >
-        <div className="px-5 py-4 border-b border-[#1F2735] flex items-center justify-between gap-3">
-          <h2 id="request-ticker-modal-title" className="text-base font-semibold text-[#F1F5F9]">
+        <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-3">
+          <h2 id="request-ticker-modal-title" className="text-base font-semibold text-ink">
             Solicitar nuevo ticker
           </h2>
           <button
             type="button"
             onClick={handleCancel}
             aria-label="Cerrar ventana"
-            className="min-h-[44px] min-w-[44px] -my-2 -mr-2 inline-flex items-center justify-center rounded-xl text-[#8292A8] hover:text-[#F1F5F9] hover:bg-[#171E2B] transition-colors cursor-pointer"
+            className="min-h-[44px] min-w-[44px] -my-2 -mr-2 inline-flex items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -135,7 +135,7 @@ export function RequestTickerModal({
           <div>
             <label
               htmlFor="request-ticker-input"
-              className="block text-[13px] font-medium text-[#A1B0C4] mb-1.5"
+              className="block text-[13px] font-medium text-ink-secondary mb-1.5"
             >
               Ticker exacto
             </label>
@@ -153,14 +153,14 @@ export function RequestTickerModal({
                 if (error) setError(null);
               }}
               placeholder="Ej: AL30, YMCHO, S29E7..."
-              className="w-full min-h-[44px] rounded-xl bg-[#0B0E14] border border-[#253042] px-3.5 py-2.5 font-mono text-sm text-[#F1F5F9] placeholder:font-sans placeholder:text-[#64748B] focus:outline-none focus-visible:border-[#10B981] focus-visible:ring-2 focus-visible:ring-[#10B981]/25 transition-colors"
+              className="w-full min-h-[44px] rounded-xl bg-canvas border border-line-input px-3.5 py-2.5 font-mono text-sm text-ink placeholder:font-sans placeholder:text-ink-dim focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/25 transition-colors"
             />
             {error ? (
-              <p role="alert" className="mt-1.5 text-xs text-rose-400">
+              <p role="alert" className="mt-1.5 text-xs text-danger">
                 {error}
               </p>
             ) : (
-              <p className="mt-1.5 text-xs text-[#8292A8]">
+              <p className="mt-1.5 text-xs text-ink-muted">
                 Se abrirá WhatsApp con el mensaje listo para enviar.
               </p>
             )}
@@ -170,7 +170,7 @@ export function RequestTickerModal({
             <button
               type="button"
               onClick={handleCancel}
-              className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 rounded-xl border border-[#253042] bg-[#0B0E14] hover:bg-[#171E2B] text-sm font-medium text-[#CBD5E1] hover:text-[#F1F5F9] transition-colors cursor-pointer"
+              className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 rounded-xl border border-line-input bg-canvas hover:bg-surface-hover text-sm font-medium text-ink-bright hover:text-ink transition-colors cursor-pointer"
             >
               Cancelar
             </button>
@@ -180,7 +180,7 @@ export function RequestTickerModal({
               target={cleanedTicker ? '_blank' : undefined}
               rel={cleanedTicker ? 'noopener noreferrer' : undefined}
               onClick={handleSendClick}
-              className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center px-5 py-2 rounded-xl bg-[#10B981] hover:bg-[#16CC8F] active:scale-[0.99] text-sm font-semibold text-[#041D14] transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399] focus-visible:ring-offset-2 focus-visible:ring-offset-[#121721]"
+              className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center px-5 py-2 rounded-xl bg-accent hover:bg-accent-hover active:scale-[0.99] text-sm font-semibold text-accent-ink transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-text focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
             >
               Enviar
             </a>

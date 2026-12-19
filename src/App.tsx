@@ -1,12 +1,25 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, BarChart3, CalendarDays, RefreshCw, Wallet, WifiOff } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  BarChart3,
+  CalendarDays,
+  RefreshCw,
+  Settings,
+  Wallet,
+  WifiOff,
+} from 'lucide-react';
+import type { CalendarCurrencyFilter } from './components/CalendarFiltersModal';
 import { CashFlowCalendar } from './components/CashFlowCalendar';
+import { CashFlowProjectionCard } from './components/CashFlowProjectionCard';
 import { DateDetailModal, type CurrencyBreakdown, type DateGroup } from './components/DateDetailModal';
 import { PortfolioPanel } from './components/PortfolioPanel';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { SettingsPanel } from './components/SettingsPanel';
 import { SummaryStrip } from './components/SummaryStrip';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { usePaymentNotifications } from './hooks/usePaymentNotifications';
 import { usePortfolio } from './hooks/usePortfolio';
+import { useTheme } from './hooks/useTheme';
 import { fetchBondsCatalog, readCachedCatalog } from './services/bondsApi';
 import type { BondsCatalog } from './types';
 import {
@@ -17,10 +30,14 @@ import {
   getSortedCurrencies,
 } from './utils/cashflow';
 
-type AppTab = 'portfolio' | 'calendar' | 'summary';
+type AppTab = 'summary' | 'portfolio' | 'calendar' | 'settings';
+type LoadCatalogMode = 'initial' | 'manual' | 'silent';
+
+const AUTO_REFRESH_COOLDOWN_MS = 5 * 60 * 1000;
 
 export default function App() {
   const { positions, addOrUpdatePosition, removePosition } = usePortfolio();
+  const { theme, setTheme } = useTheme();
   const isOnline = useOnlineStatus();
 
   const [catalog, setCatalog] = useState<BondsCatalog | null>(null);
@@ -31,31 +48,49 @@ export default function App() {
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<AppTab>('portfolio');
-  const [selectedTicker, setSelectedTicker] = useState<string>('ALL');
-  const [selectedCurrency, setSelectedCurrency] = useState<string>('ALL');
+  const [selectedTickers, setSelectedTickers] = useState<string[]>([]);
+  const [selectedCurrency, setSelectedCurrency] = useState<CalendarCurrencyFilter>('ALL');
   const [isNextPaymentModalOpen, setIsNextPaymentModalOpen] = useState<boolean>(false);
 
-  const loadCatalog = useCallback(async (manualRefresh: boolean) => {
-    if (manualRefresh) {
+  const lastSuccessfulFetchRef = useRef<number>(0);
+  const isFetchingRef = useRef<boolean>(false);
+
+  const loadCatalog = useCallback(async (mode: LoadCatalogMode) => {
+    const isManual = mode === 'manual';
+    const isSilent = mode === 'silent';
+
+    if (isSilent && isFetchingRef.current) return;
+    isFetchingRef.current = true;
+
+    if (isManual) {
       setIsRefreshing(true);
       setRefreshNotice(null);
-    } else {
+      setErrorMessage(null);
+    } else if (!isSilent) {
       setIsInitialLoading(true);
+      setErrorMessage(null);
     }
-    setErrorMessage(null);
 
     try {
-      const fresh = await fetchBondsCatalog(manualRefresh);
+      const fresh = await fetchBondsCatalog(isManual || isSilent);
+      lastSuccessfulFetchRef.current = Date.now();
       setCatalog(fresh);
       setUsingCachedCopy(false);
-      if (manualRefresh) {
+      if (isSilent) {
+        setErrorMessage(null);
+      } else if (isManual) {
         const time = formatSyncTimestamp(fresh.fetchedAt);
         setRefreshNotice(time ? `Actualizada ${time}` : 'Base actualizada');
       }
     } catch (err) {
+      if (isSilent) {
+        // Keep currently loaded data untouched on background refresh failure.
+        return;
+      }
+
       const detail =
         err instanceof Error ? err.message : 'Error de conexión al consultar los flujos.';
-      if (!manualRefresh) {
+      if (!isManual) {
         const cached = readCachedCatalog();
         if (cached) {
           setCatalog(cached);
@@ -66,13 +101,32 @@ export default function App() {
       }
       setErrorMessage(detail);
     } finally {
-      setIsInitialLoading(false);
-      setIsRefreshing(false);
+      isFetchingRef.current = false;
+      if (!isSilent) {
+        setIsInitialLoading(false);
+        setIsRefreshing(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    void loadCatalog(false);
+    void loadCatalog('initial');
+  }, [loadCatalog]);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (isFetchingRef.current) return;
+
+      const elapsed = Date.now() - lastSuccessfulFetchRef.current;
+      if (lastSuccessfulFetchRef.current > 0 && elapsed < AUTO_REFRESH_COOLDOWN_MS) return;
+
+      void loadCatalog('silent');
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, [loadCatalog]);
 
   useEffect(() => {
@@ -83,6 +137,13 @@ export default function App() {
 
   const cashFlows = useMemo(() => computeCashFlows(positions, catalog), [positions, catalog]);
   const summary = useMemo(() => computeSummary(cashFlows), [cashFlows]);
+  const {
+    daysBefore: notificationDays,
+    permission: notificationPermission,
+    feedback: notificationFeedback,
+    selectDaysBefore: handleChangeNotificationDays,
+    sendTestNotification: handleTestNotification,
+  } = usePaymentNotifications(summary.nextPaymentDate);
 
   const nextPaymentDateGroup = useMemo<DateGroup | null>(() => {
     if (cashFlows.length === 0) return null;
@@ -138,16 +199,12 @@ export default function App() {
   }, [availableCurrencies, catalog, positions]);
 
   useEffect(() => {
-    if (selectedTicker !== 'ALL' && !availableTickers.includes(selectedTicker)) {
-      setSelectedTicker('ALL');
-    }
-  }, [selectedTicker, availableTickers]);
-
-  useEffect(() => {
-    if (selectedCurrency !== 'ALL' && !availableCurrencies.includes(selectedCurrency)) {
-      setSelectedCurrency('ALL');
-    }
-  }, [selectedCurrency, availableCurrencies]);
+    setSelectedTickers((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev.filter((ticker) => availableTickers.includes(ticker));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [availableTickers]);
 
   function handleTabChange(nextTab: AppTab) {
     setActiveTab(nextTab);
@@ -161,17 +218,18 @@ export default function App() {
       : 'Sin datos';
 
   const navItems: Array<{ id: AppTab; label: string; Icon: typeof Wallet }> = [
+    { id: 'summary', label: 'Resumen', Icon: BarChart3 },
     { id: 'portfolio', label: 'Mi Cartera', Icon: Wallet },
     { id: 'calendar', label: 'Calendario', Icon: CalendarDays },
-    { id: 'summary', label: 'Resumen', Icon: BarChart3 },
+    { id: 'settings', label: 'Configuración', Icon: Settings },
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#0B0E14] text-[#F1F5F9]">
+    <div className="min-h-screen flex flex-col bg-canvas text-ink">
       {/* Compact non-sticky top bar so only the bottom nav consumes fixed vertical space */}
-      <header className="h-14 border-b border-[#1F2735] bg-[#0B0E14]">
+      <header className="h-14 border-b border-line bg-canvas">
         <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
-          <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-[#F1F5F9] whitespace-nowrap shrink-0">
+          <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-ink whitespace-nowrap shrink-0">
             Mi Flujo de Fondos
           </h1>
           <PWAInstallButton />
@@ -183,7 +241,7 @@ export default function App() {
         {!isOnline && (
           <div
             role="status"
-            className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 flex items-center gap-2.5 text-xs sm:text-sm text-amber-200"
+            className="mb-4 rounded-xl border border-warning-border bg-warning-bg px-4 py-2.5 flex items-center gap-2.5 text-xs sm:text-sm text-warning-strong"
           >
             <WifiOff aria-hidden="true" className="h-4 w-4 shrink-0" />
             <span>Sin conexión · Mostrando datos guardados en el dispositivo.</span>
@@ -195,8 +253,8 @@ export default function App() {
             role="alert"
             className={`mb-4 rounded-xl border px-4 py-3 flex items-center justify-between gap-3 text-xs sm:text-sm ${
               usingCachedCopy
-                ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
-                : 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+                ? 'border-warning-border bg-warning-bg text-warning-strong'
+                : 'border-danger-border bg-danger-bg text-danger-strong'
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
@@ -205,8 +263,8 @@ export default function App() {
             </div>
             <button
               type="button"
-              onClick={() => void loadCatalog(true)}
-              className="min-h-[36px] px-3 rounded-lg border border-current/30 font-medium text-xs hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              onClick={() => void loadCatalog('manual')}
+              className="min-h-[36px] px-3 rounded-lg border border-current/30 font-medium text-xs hover:opacity-80 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
             >
               Reintentar
             </button>
@@ -232,11 +290,10 @@ export default function App() {
               hasPortfolio={positions.length > 0}
               isLoading={isInitialLoading}
               availableTickers={availableTickers}
-              selectedTicker={selectedTicker}
-              onSelectTicker={setSelectedTicker}
-              availableCurrencies={availableCurrencies}
+              selectedTickers={selectedTickers}
+              onChangeSelectedTickers={setSelectedTickers}
               selectedCurrency={selectedCurrency}
-              onSelectCurrency={setSelectedCurrency}
+              onChangeSelectedCurrency={setSelectedCurrency}
               onGoToPortfolio={() => handleTabChange('portfolio')}
             />
           </section>
@@ -244,7 +301,7 @@ export default function App() {
 
         {activeTab === 'summary' && (
           <div className="space-y-4">
-            <h2 className="text-base font-semibold text-[#F1F5F9]">Resumen</h2>
+            <h2 className="text-base font-semibold text-ink">Resumen</h2>
 
             <SummaryStrip
               summary={summary}
@@ -256,28 +313,30 @@ export default function App() {
               }
             />
 
+            <CashFlowProjectionCard rows={cashFlows} isLoading={isInitialLoading} />
+
             {/* Database status & manual refresh */}
             <section
               aria-label="Base de datos de flujos"
-              className="rounded-2xl bg-[#121721] border border-[#1F2735] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              className="rounded-2xl bg-surface border border-line p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
               <div className="space-y-1 min-w-0">
-                <h3 className="text-sm font-semibold text-[#F1F5F9]">Base de datos</h3>
-                <p className="text-xs sm:text-[13px] text-[#A1B0C4]">
+                <h3 className="text-sm font-semibold text-ink">Base de datos</h3>
+                <p className="text-xs sm:text-[13px] text-ink-secondary">
                   <span>Última actualización: </span>
-                  <span className="font-mono tabular-nums text-[#F1F5F9]">{baseDateLabel}</span>
+                  <span className="font-mono tabular-nums text-ink">{baseDateLabel}</span>
                   {catalog && (
                     <>
                       <span aria-hidden="true"> · </span>
-                      <span className="tabular-nums text-[#8292A8]">
+                      <span className="tabular-nums text-ink-muted">
                         {catalog.tickers.length} tickers disponibles
                       </span>
                     </>
                   )}
-                  {usingCachedCopy && <span className="text-amber-400"> · Copia local</span>}
-                  {refreshNotice && <span className="text-[#34D399]"> · {refreshNotice}</span>}
+                  {usingCachedCopy && <span className="text-warning"> · Copia local</span>}
+                  {refreshNotice && <span className="text-accent-text"> · {refreshNotice}</span>}
                 </p>
-                <p className="text-xs text-[#8292A8]">
+                <p className="text-xs text-ink-muted">
                   Fuente: 97jota/renta-fija en GitHub · Tu cartera se guarda localmente en este
                   dispositivo.
                 </p>
@@ -285,18 +344,30 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => void loadCatalog(true)}
+                onClick={() => void loadCatalog('manual')}
                 disabled={isInitialLoading || isRefreshing}
-                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-[#253042] bg-[#0B0E14] hover:bg-[#171E2B] hover:border-[#334155] active:scale-[0.99] text-sm font-medium text-[#E2E8F0] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]/50"
+                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-line-input bg-canvas hover:bg-surface-hover hover:border-line-hover active:scale-[0.99] text-sm font-medium text-ink-button transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
               >
                 <RefreshCw
                   aria-hidden="true"
-                  className={`h-4 w-4 text-[#A1B0C4] ${isRefreshing ? 'animate-spin text-[#34D399]' : ''}`}
+                  className={`h-4 w-4 text-ink-secondary ${isRefreshing ? 'animate-spin text-accent-text' : ''}`}
                 />
                 <span>{isRefreshing ? 'Actualizando...' : 'Actualizar base de datos'}</span>
               </button>
             </section>
           </div>
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsPanel
+            theme={theme}
+            onChangeTheme={setTheme}
+            notificationDays={notificationDays}
+            notificationPermission={notificationPermission}
+            notificationFeedback={notificationFeedback}
+            onChangeNotificationDays={(days) => void handleChangeNotificationDays(days)}
+            onTestNotification={() => void handleTestNotification()}
+          />
         )}
       </main>
 
@@ -308,9 +379,9 @@ export default function App() {
       {/* Fixed Bottom Navigation Bar */}
       <nav
         aria-label="Navegación principal"
-        className="fixed bottom-0 left-0 right-0 z-30 bg-[#0E131B]/95 backdrop-blur-md border-t border-[#1F2735] pb-[env(safe-area-inset-bottom)]"
+        className="fixed bottom-0 left-0 right-0 z-30 bg-[var(--theme-nav-bg)] backdrop-blur-md border-t border-line pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="max-w-lg mx-auto grid grid-cols-3 h-16">
+        <div className="max-w-lg mx-auto grid grid-cols-4 h-16">
           {navItems.map(({ id, label, Icon }) => {
             const isActive = activeTab === id;
             return (
@@ -319,16 +390,16 @@ export default function App() {
                 type="button"
                 onClick={() => handleTabChange(id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative min-h-[48px] flex flex-col items-center justify-center gap-1 px-2 text-[11px] whitespace-nowrap cursor-pointer transition-colors focus:outline-none focus-visible:text-[#34D399] ${
+                className={`relative min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 text-[11px] whitespace-nowrap cursor-pointer transition-colors focus:outline-none focus-visible:text-accent-text ${
                   isActive
-                    ? 'text-[#34D399] font-semibold'
-                    : 'text-[#8292A8] hover:text-[#CBD5E1] font-medium'
+                    ? 'text-accent-text font-semibold'
+                    : 'text-ink-muted hover:text-ink-bright font-medium'
                 }`}
               >
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-0.5 rounded-full bg-[#10B981]"
+                    className="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-0.5 rounded-full bg-accent"
                   />
                 )}
                 <Icon

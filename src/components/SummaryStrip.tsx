@@ -6,6 +6,7 @@ import {
   formatMonthYearAR,
   formatRelativeDays,
   getSortedCurrencies,
+  normalizeSummaryCurrency,
 } from '../utils/cashflow';
 
 interface SummaryStripProps {
@@ -50,19 +51,20 @@ export function SummaryStrip({
 }: SummaryStripProps) {
   const has30DayCash = summary.countNext30Days > 0;
   const hasFutureCash = summary.countAllFuture > 0;
+  const normalizedEmptyCurrency = normalizeSummaryCurrency(primaryCurrency);
 
   if (isLoading) {
     return (
       <section
         id="resumen"
         aria-label="Resumen de cobros"
-        className="scroll-mt-20 rounded-2xl bg-[#121721] border border-[#1F2735] overflow-hidden grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#1F2735]"
+        className="scroll-mt-20 rounded-2xl bg-surface border border-line overflow-hidden grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-line"
       >
         {[0, 1, 2].map((idx) => (
           <div key={idx} className="px-5 py-4 sm:py-5 space-y-2.5">
-            <div className="h-3.5 w-32 rounded bg-[#1C2433] animate-pulse" />
-            <div className="h-8 w-44 rounded bg-[#1C2433] animate-pulse" />
-            <div className="h-3.5 w-36 rounded bg-[#18202E] animate-pulse" />
+            <div className="h-3.5 w-32 rounded bg-skeleton animate-pulse" />
+            <div className="h-8 w-44 rounded bg-skeleton animate-pulse" />
+            <div className="h-3.5 w-36 rounded bg-skeleton-soft animate-pulse" />
           </div>
         ))}
       </section>
@@ -85,20 +87,20 @@ export function SummaryStrip({
 
   const nextPaymentContent = (
     <div className="min-w-0 flex-1 flex flex-col justify-between h-full">
-      <p className="text-[13px] font-medium text-[#A1B0C4]">Próximo cobro</p>
+      <p className="text-[13px] font-medium text-ink-secondary">Próximo cobro</p>
       <div className="mt-1.5">
         <p
           className={`font-mono tabular-nums text-2xl sm:text-[26px] leading-tight font-semibold ${
-            formattedNextDate ? 'text-[#F1F5F9]' : 'text-[#64748B]'
+            formattedNextDate ? 'text-ink' : 'text-ink-dim'
           }`}
         >
           {formattedNextDate ?? '—'}
         </p>
       </div>
-      <p className="mt-1.5 text-xs text-[#8292A8] truncate" title={nextSublineTitle}>
+      <p className="mt-1.5 text-xs text-ink-muted truncate" title={nextSublineTitle}>
         {formattedNextDate && summary.nextPaymentDays !== null ? (
           <>
-            <span className={summary.nextPaymentDays <= 30 ? 'text-[#34D399]' : 'text-[#A1B0C4]'}>
+            <span className={summary.nextPaymentDays <= 30 ? 'text-accent-text' : 'text-ink-secondary'}>
               {formatRelativeDays(summary.nextPaymentDays)}
             </span>
             <span aria-hidden="true"> · </span>
@@ -106,7 +108,7 @@ export function SummaryStrip({
             {nextTotalsText && (
               <>
                 <span aria-hidden="true"> · </span>
-                <span className="font-mono tabular-nums text-[#CBD5E1]">{nextTotalsText}</span>
+                <span className="font-mono tabular-nums text-ink-bright">{nextTotalsText}</span>
               </>
             )}
           </>
@@ -121,7 +123,7 @@ export function SummaryStrip({
     <section
       id="resumen"
       aria-label="Resumen de cobros"
-      className="scroll-mt-20 rounded-2xl bg-[#121721] border border-[#1F2735] overflow-hidden grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#1F2735]"
+      className="scroll-mt-20 rounded-2xl bg-surface border border-line overflow-hidden grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-line"
     >
       {/* 1. Próximo cobro (interactive when a date exists) */}
       {canOpenNextPayment && formattedNextDate ? (
@@ -129,10 +131,10 @@ export function SummaryStrip({
           type="button"
           onClick={onOpenNextPayment}
           aria-label={`Ver detalle de cobros del ${formattedNextDate}`}
-          className="w-full text-left px-5 py-4 sm:py-5 flex items-center justify-between gap-3 hover:bg-[#171E2B]/70 active:bg-[#171E2B] transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#10B981]/60"
+          className="w-full text-left px-5 py-4 sm:py-5 flex items-center justify-between gap-3 hover:bg-surface-hover/70 active:bg-surface-hover transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent/60"
         >
           {nextPaymentContent}
-          <ChevronRight aria-hidden="true" className="h-4 w-4 text-[#8292A8] shrink-0" />
+          <ChevronRight aria-hidden="true" className="h-4 w-4 text-ink-muted shrink-0" />
         </button>
       ) : (
         <div className="px-5 py-4 sm:py-5 flex items-center">{nextPaymentContent}</div>
@@ -140,23 +142,23 @@ export function SummaryStrip({
 
       {/* 2. Próximos 30 días */}
       <div className="px-5 py-4 sm:py-5 flex flex-col justify-between">
-        <p className="text-[13px] font-medium text-[#A1B0C4]">Próximos 30 días</p>
+        <p className="text-[13px] font-medium text-ink-secondary">Próximos 30 días</p>
         <div className="mt-1.5">
           {!hasPortfolio ? (
-            <p className="font-mono tabular-nums text-2xl sm:text-[26px] leading-tight font-semibold text-[#64748B]">
+            <p className="font-mono tabular-nums text-2xl sm:text-[26px] leading-tight font-semibold text-ink-dim">
               —
             </p>
           ) : (
             <CurrencyStack
               totals={summary.totalsNext30Days}
-              emptyLabel={formatMoney(0, primaryCurrency)}
+              emptyLabel={formatMoney(0, normalizedEmptyCurrency)}
               className={`font-mono tabular-nums text-2xl sm:text-[26px] leading-tight font-semibold ${
-                has30DayCash ? 'text-[#34D399]' : 'text-[#A1B0C4]'
+                has30DayCash ? 'text-accent-text' : 'text-ink-secondary'
               }`}
             />
           )}
         </div>
-        <p className="mt-1.5 text-xs text-[#8292A8]">
+        <p className="mt-1.5 text-xs text-ink-muted">
           {!hasPortfolio
             ? 'Agregá activos para proyectar'
             : has30DayCash
@@ -167,23 +169,23 @@ export function SummaryStrip({
 
       {/* 3. Total acumulado futuro */}
       <div className="px-5 py-4 sm:py-5 flex flex-col justify-between">
-        <p className="text-[13px] font-medium text-[#A1B0C4]">Total acumulado futuro</p>
+        <p className="text-[13px] font-medium text-ink-secondary">Total acumulado futuro</p>
         <div className="mt-1.5">
           {!hasPortfolio ? (
-            <p className="font-mono tabular-nums text-2xl sm:text-[26px] leading-tight font-semibold text-[#64748B]">
+            <p className="font-mono tabular-nums text-2xl sm:text-[26px] leading-tight font-semibold text-ink-dim">
               —
             </p>
           ) : (
             <CurrencyStack
               totals={summary.totalsAllFuture}
-              emptyLabel={formatMoney(0, primaryCurrency)}
+              emptyLabel={formatMoney(0, normalizedEmptyCurrency)}
               className={`font-mono tabular-nums text-2xl sm:text-[26px] leading-tight font-semibold ${
-                hasFutureCash ? 'text-[#F1F5F9]' : 'text-[#A1B0C4]'
+                hasFutureCash ? 'text-ink' : 'text-ink-secondary'
               }`}
             />
           )}
         </div>
-        <p className="mt-1.5 text-xs text-[#8292A8]">
+        <p className="mt-1.5 text-xs text-ink-muted">
           {!hasPortfolio
             ? 'Renta y amortización pendiente'
             : hasFutureCash && summary.lastPaymentDate

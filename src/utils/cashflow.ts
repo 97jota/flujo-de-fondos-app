@@ -145,15 +145,21 @@ export function computeCashFlows(
   return rows;
 }
 
+export function normalizeSummaryCurrency(moneda: string): string {
+  const normalized = moneda.trim().toUpperCase();
+  return normalized === 'CCL' ? 'USD' : normalized || 'USD';
+}
+
 export function computeSummary(rows: CashFlowRow[]): PortfolioSummary {
   const totalsNext30Days: CurrencyTotals = {};
   const totalsAllFuture: CurrencyTotals = {};
   let countNext30Days = 0;
 
   for (const row of rows) {
-    totalsAllFuture[row.moneda] = (totalsAllFuture[row.moneda] ?? 0) + row.total;
+    const currency = normalizeSummaryCurrency(row.moneda);
+    totalsAllFuture[currency] = (totalsAllFuture[currency] ?? 0) + row.total;
     if (row.daysUntil <= 30) {
-      totalsNext30Days[row.moneda] = (totalsNext30Days[row.moneda] ?? 0) + row.total;
+      totalsNext30Days[currency] = (totalsNext30Days[currency] ?? 0) + row.total;
       countNext30Days += 1;
     }
   }
@@ -180,7 +186,8 @@ export function computeSummary(rows: CashFlowRow[]): PortfolioSummary {
   for (const row of rows) {
     if (row.fecha !== first.fecha) break;
     nextTickersSet.add(row.ticker);
-    nextPaymentTotals[row.moneda] = (nextPaymentTotals[row.moneda] ?? 0) + row.total;
+    const currency = normalizeSummaryCurrency(row.moneda);
+    nextPaymentTotals[currency] = (nextPaymentTotals[currency] ?? 0) + row.total;
   }
 
   return {

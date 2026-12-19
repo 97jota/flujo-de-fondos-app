@@ -135,7 +135,7 @@ export function AddPositionModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-40 flex items-start sm:items-center justify-center bg-black/75 backdrop-blur-sm px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 overflow-y-auto"
+      className="fixed inset-0 z-40 flex items-start sm:items-center justify-center bg-[var(--theme-backdrop)] backdrop-blur-sm px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 overflow-y-auto"
       onPointerDown={(event) => {
         pointerDownOnBackdropRef.current = event.target === event.currentTarget;
       }}
@@ -150,17 +150,17 @@ export function AddPositionModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-position-modal-title"
-        className="w-full max-w-md rounded-2xl bg-[#121721] border border-[#2D384C] shadow-2xl shadow-black/60"
+        className="w-full max-w-md rounded-2xl bg-surface border border-line-strong shadow-[var(--theme-shadow)]"
       >
-        <div className="px-5 py-4 border-b border-[#1F2735] flex items-center justify-between gap-3">
-          <h2 id="add-position-modal-title" className="text-base font-semibold text-[#F1F5F9]">
+        <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-3">
+          <h2 id="add-position-modal-title" className="text-base font-semibold text-ink">
             Agregar / Sumar
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar ventana"
-            className="min-h-[44px] min-w-[44px] -my-2 -mr-2 inline-flex items-center justify-center rounded-xl text-[#8292A8] hover:text-[#F1F5F9] hover:bg-[#171E2B] transition-colors cursor-pointer"
+            className="min-h-[44px] min-w-[44px] -my-2 -mr-2 inline-flex items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -171,7 +171,7 @@ export function AddPositionModal({
           <div>
             <label
               htmlFor="bond-ticker-select"
-              className="block text-[13px] font-medium text-[#A1B0C4] mb-1.5"
+              className="block text-[13px] font-medium text-ink-secondary mb-1.5"
             >
               Bono u obligación negociable
             </label>
@@ -190,7 +190,7 @@ export function AddPositionModal({
             />
 
             {selectedBond && (
-              <p className="mt-1.5 text-xs text-[#8292A8] truncate">
+              <p className="mt-1.5 text-xs text-ink-muted truncate">
                 <span>{selectedBond.tipo}</span>
                 <span aria-hidden="true"> · </span>
                 <span>{selectedBond.moneda}</span>
@@ -199,7 +199,7 @@ export function AddPositionModal({
                 {existingPosition && (
                   <>
                     <span aria-hidden="true"> · </span>
-                    <span className="text-[#34D399]">
+                    <span className="text-accent-text">
                       Tenés {formatNominales(existingPosition.nominales)}
                     </span>
                   </>
@@ -213,7 +213,7 @@ export function AddPositionModal({
             <div className="flex items-center justify-between gap-2 mb-1.5">
               <label
                 htmlFor="bond-nominales-input"
-                className="text-[13px] font-medium text-[#A1B0C4]"
+                className="text-[13px] font-medium text-ink-secondary"
               >
                 {existingPosition && duplicateMode === 'add'
                   ? 'Nominales a sumar'
@@ -224,15 +224,15 @@ export function AddPositionModal({
                 <div
                   role="group"
                   aria-label="Modo de actualización"
-                  className="inline-flex items-center rounded-lg bg-[#0B0E14] border border-[#1F2735] p-0.5"
+                  className="inline-flex items-center rounded-lg bg-canvas border border-line p-0.5"
                 >
                   <button
                     type="button"
                     onClick={() => setDuplicateMode('add')}
                     className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                       duplicateMode === 'add'
-                        ? 'bg-[#1D2636] text-[#F1F5F9]'
-                        : 'text-[#8292A8] hover:text-[#CBD5E1]'
+                        ? 'bg-control-active text-ink'
+                        : 'text-ink-muted hover:text-ink-bright'
                     }`}
                   >
                     Sumar
@@ -242,8 +242,8 @@ export function AddPositionModal({
                     onClick={() => setDuplicateMode('replace')}
                     className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                       duplicateMode === 'replace'
-                        ? 'bg-[#1D2636] text-[#F1F5F9]'
-                        : 'text-[#8292A8] hover:text-[#CBD5E1]'
+                        ? 'bg-control-active text-ink'
+                        : 'text-ink-muted hover:text-ink-bright'
                     }`}
                   >
                     Reemplazar
@@ -264,11 +264,11 @@ export function AddPositionModal({
               }}
               placeholder="Ej: 100"
               disabled={isLoading || tickers.length === 0}
-              className="w-full min-h-[44px] rounded-xl bg-[#0B0E14] border border-[#253042] px-3.5 py-2.5 font-mono tabular-nums text-sm text-[#F1F5F9] placeholder:font-sans placeholder:text-[#64748B] focus:outline-none focus-visible:border-[#10B981] focus-visible:ring-2 focus-visible:ring-[#10B981]/25 disabled:opacity-50 transition-colors"
+              className="w-full min-h-[44px] rounded-xl bg-canvas border border-line-input px-3.5 py-2.5 font-mono tabular-nums text-sm text-ink placeholder:font-sans placeholder:text-ink-dim focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/25 disabled:opacity-50 transition-colors"
             />
 
             {formError && (
-              <p role="alert" className="mt-1.5 text-xs text-rose-400">
+              <p role="alert" className="mt-1.5 text-xs text-danger">
                 {formError}
               </p>
             )}
@@ -277,7 +277,7 @@ export function AddPositionModal({
           <button
             type="submit"
             disabled={isLoading || tickers.length === 0}
-            className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#10B981] hover:bg-[#16CC8F] active:scale-[0.99] text-[#041D14] font-semibold text-sm px-4 py-2.5 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34D399] focus-visible:ring-offset-2 focus-visible:ring-offset-[#121721]"
+            className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-accent hover:bg-accent-hover active:scale-[0.99] text-accent-ink font-semibold text-sm px-4 py-2.5 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-text focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
           >
             <Plus aria-hidden="true" className="h-4 w-4 shrink-0 stroke-[2.5]" />
             <span className="truncate">{submitLabel}</span>

@@ -225,11 +225,11 @@ export function BondCombobox({
 
   const panelBody = (
     <>
-      <div className="p-2.5 border-b border-[#1F2735] flex items-center gap-2 shrink-0">
+      <div className="p-2.5 border-b border-line flex items-center gap-2 shrink-0">
         <div className="relative flex-1 min-w-0">
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8292A8]"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted"
           />
           <input
             ref={inputRef}
@@ -244,7 +244,7 @@ export function BondCombobox({
             aria-label="Buscar por ticker o nombre"
             aria-controls={listboxId}
             aria-activedescendant={activeDescendantId}
-            className="w-full min-h-[42px] rounded-lg bg-[#0B0E14] border border-[#253042] pl-9 pr-9 py-2 text-sm text-[#F1F5F9] placeholder:text-[#64748B] focus:outline-none focus-visible:border-[#10B981] focus-visible:ring-2 focus-visible:ring-[#10B981]/25 transition-colors"
+            className="w-full min-h-[42px] rounded-lg bg-canvas border border-line-input pl-9 pr-9 py-2 text-sm text-ink placeholder:text-ink-dim focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/25 transition-colors"
           />
           {query.length > 0 && (
             <button
@@ -254,7 +254,7 @@ export function BondCombobox({
                 inputRef.current?.focus({ preventScroll: true });
               }}
               aria-label="Limpiar búsqueda"
-              className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 inline-flex items-center justify-center rounded-md text-[#8292A8] hover:text-[#F1F5F9] hover:bg-[#171E2B] transition-colors cursor-pointer"
+              className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -266,7 +266,7 @@ export function BondCombobox({
             type="button"
             onClick={() => closeMenu(true)}
             aria-label="Cerrar selector"
-            className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-lg border border-[#253042] text-[#A1B0C4] hover:text-[#F1F5F9] hover:bg-[#171E2B] transition-colors cursor-pointer shrink-0"
+            className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-lg border border-line-input text-ink-secondary hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer shrink-0"
           >
             <X className="h-4 w-4" />
           </button>
@@ -275,14 +275,14 @@ export function BondCombobox({
 
       {filteredBonds.length === 0 ? (
         <div className="px-4 py-8 text-center">
-          <p className="text-sm text-[#A1B0C4]">No se encontraron activos para esa búsqueda</p>
+          <p className="text-sm text-ink-secondary">No se encontraron activos para esa búsqueda</p>
           <button
             type="button"
             onClick={() => {
               handleQueryChange('');
               inputRef.current?.focus({ preventScroll: true });
             }}
-            className="mt-3 min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium text-[#34D399] hover:bg-[#10B981]/10 transition-colors cursor-pointer"
+            className="mt-3 min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium text-accent-text hover:bg-accent-soft transition-colors cursor-pointer"
           >
             Limpiar búsqueda
           </button>
@@ -293,7 +293,7 @@ export function BondCombobox({
           id={listboxId}
           role="listbox"
           aria-label="Lista de activos"
-          className={`overflow-y-auto overscroll-contain divide-y divide-[#1F2735] ${
+          className={`overflow-y-auto overscroll-contain divide-y divide-line ${
             isMobile ? 'flex-1 min-h-0' : 'max-h-72'
           }`}
         >
@@ -316,39 +316,39 @@ export function BondCombobox({
                 onClick={() => handleSelect(bond.ticker)}
                 className={`px-3.5 py-3 min-h-[56px] flex items-start justify-between gap-3 cursor-pointer transition-colors duration-100 ${
                   isSelected
-                    ? 'bg-[#10B981]/10'
+                    ? 'bg-accent-soft'
                     : isHighlighted
-                      ? 'bg-[#171E2B]'
-                      : 'hover:bg-[#171E2B]'
+                      ? 'bg-surface-hover'
+                      : 'hover:bg-surface-hover'
                 }`}
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                     <span
                       className={`font-mono text-sm font-semibold ${
-                        isSelected ? 'text-[#34D399]' : 'text-[#F1F5F9]'
+                        isSelected ? 'text-accent-text' : 'text-ink'
                       }`}
                     >
                       {bond.ticker}
                     </span>
-                    <span aria-hidden="true" className="text-xs text-[#64748B]">
+                    <span aria-hidden="true" className="text-xs text-ink-dim">
                       ·
                     </span>
-                    <span className="font-mono text-xs font-medium text-[#CBD5E1]">
+                    <span className="font-mono text-xs font-medium text-ink-bright">
                       {bond.moneda}
                     </span>
-                    <span aria-hidden="true" className="text-xs text-[#64748B]">
+                    <span aria-hidden="true" className="text-xs text-ink-dim">
                       ·
                     </span>
-                    <span className="text-xs text-[#8292A8]">{bond.tipo}</span>
+                    <span className="text-xs text-ink-muted">{bond.tipo}</span>
                   </div>
-                  <p className="mt-0.5 text-xs text-[#A1B0C4] leading-snug">{bond.nombre}</p>
+                  <p className="mt-0.5 text-xs text-ink-secondary leading-snug">{bond.nombre}</p>
                 </div>
 
                 {isSelected && (
                   <Check
                     aria-hidden="true"
-                    className="h-4 w-4 text-[#34D399] shrink-0 mt-0.5 stroke-[2.5]"
+                    className="h-4 w-4 text-accent-text shrink-0 mt-0.5 stroke-[2.5]"
                   />
                 )}
               </li>
@@ -358,7 +358,7 @@ export function BondCombobox({
       )}
 
       {onRequestNewTicker && (
-        <div className="border-t border-[#1F2735] bg-[#0E131B] shrink-0">
+        <div className="border-t border-line bg-surface-alt shrink-0">
           <button
             type="button"
             onMouseDown={(e) => {
@@ -369,10 +369,10 @@ export function BondCombobox({
               closeMenu(false);
               onRequestNewTicker(currentQuery);
             }}
-            className="w-full min-h-[44px] px-3.5 py-2.5 text-center text-xs text-[#8292A8] hover:bg-[#171E2B] hover:text-[#CBD5E1] transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#10B981]/60"
+            className="w-full min-h-[44px] px-3.5 py-2.5 text-center text-xs text-ink-muted hover:bg-surface-hover hover:text-ink-bright transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent/60"
           >
             ¿No encontrás tu ticker?{' '}
-            <span className="font-medium text-[#34D399]">Pedime que lo agregue</span>
+            <span className="font-medium text-accent-text">Pedime que lo agregue</span>
           </button>
         </div>
       )}
@@ -398,36 +398,36 @@ export function BondCombobox({
           }
         }}
         onKeyDown={handleTriggerKeyDown}
-        className={`w-full min-h-[44px] flex items-center justify-between gap-2 rounded-xl bg-[#0B0E14] border pl-3.5 pr-3 py-2.5 text-left text-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:border-[#10B981] focus-visible:ring-2 focus-visible:ring-[#10B981]/25 ${
+        className={`w-full min-h-[44px] flex items-center justify-between gap-2 rounded-xl bg-canvas border pl-3.5 pr-3 py-2.5 text-left text-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/25 ${
           isOpen
-            ? 'border-[#10B981] ring-2 ring-[#10B981]/20'
-            : 'border-[#253042] hover:border-[#334155]'
+            ? 'border-accent ring-2 ring-accent/20'
+            : 'border-line-input hover:border-line-hover'
         }`}
       >
         <span className="truncate min-w-0">
           {selectedBond ? (
             <>
-              <span className="font-mono font-semibold text-[#F1F5F9]">{selectedBond.ticker}</span>
-              <span className="text-[#8292A8]"> ({selectedBond.moneda})</span>
-              <span className="text-[#A1B0C4]"> — {selectedBond.nombre}</span>
+              <span className="font-mono font-semibold text-ink">{selectedBond.ticker}</span>
+              <span className="text-ink-muted"> ({selectedBond.moneda})</span>
+              <span className="text-ink-secondary"> — {selectedBond.nombre}</span>
             </>
           ) : (
-            <span className="text-[#8292A8]">
+            <span className="text-ink-muted">
               {isLoading ? 'Cargando tickers...' : 'Sin tickers disponibles'}
             </span>
           )}
         </span>
         <ChevronDown
           aria-hidden="true"
-          className={`h-4 w-4 text-[#8292A8] shrink-0 transition-transform duration-150 ${
-            isOpen ? 'rotate-180 text-[#34D399]' : ''
+          className={`h-4 w-4 text-ink-muted shrink-0 transition-transform duration-150 ${
+            isOpen ? 'rotate-180 text-accent-text' : ''
           }`}
         />
       </button>
 
       {/* Desktop anchored dropdown */}
       {isOpen && !isMobile && (
-        <div className="absolute left-0 right-0 top-full mt-2 z-50 flex flex-col rounded-xl bg-[#121721] border border-[#2D384C] overflow-hidden shadow-2xl shadow-black/50">
+        <div className="absolute left-0 right-0 top-full mt-2 z-50 flex flex-col rounded-xl bg-surface border border-line-strong overflow-hidden shadow-[var(--theme-shadow)]">
           {panelBody}
         </div>
       )}
@@ -437,7 +437,7 @@ export function BondCombobox({
         isMobile &&
         createPortal(
           <div
-            className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 backdrop-blur-sm px-3 pt-[max(1rem,env(safe-area-inset-top))] pb-4"
+            className="fixed inset-0 z-50 flex items-start justify-center bg-[var(--theme-backdrop)] backdrop-blur-sm px-3 pt-[max(1rem,env(safe-area-inset-top))] pb-4"
             onPointerDown={(event) => {
               pointerDownOnBackdropRef.current = event.target === event.currentTarget;
             }}
@@ -452,7 +452,7 @@ export function BondCombobox({
               role="dialog"
               aria-modal="true"
               aria-label="Seleccionar bono u obligación negociable"
-              className="w-full max-w-md max-h-[72dvh] flex flex-col rounded-2xl bg-[#121721] border border-[#2D384C] overflow-hidden shadow-2xl shadow-black/60"
+              className="w-full max-w-md max-h-[72dvh] flex flex-col rounded-2xl bg-surface border border-line-strong overflow-hidden shadow-[var(--theme-shadow)]"
             >
               {panelBody}
             </div>
