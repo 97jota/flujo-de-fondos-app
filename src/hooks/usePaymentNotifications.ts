@@ -98,32 +98,80 @@ function buildPaymentNotificationBody(
   return '';
 }
 
-function showBrowserNotification(body: string): boolean {
-  if (!isNotificationsSupported() || Notification.permission !== 'granted') {
-    return false;
+const SW_READY_TIMEOUT_MS = 2000;
+
+async function getActiveServiceWorkerRegistration(
+  timeoutMs = SW_READY_TIMEOUT_MS,
+): Promise<ServiceWorkerRegistration | undefined> {
+  if (!('serviceWorker' in navigator)) return undefined;
+
+  const existing = await navigator.serviceWorker.getRegistration();
+  if (existing?.active) return existing;
+
+  let timeoutId: number | undefined;
+  try {
+    const timeoutPromise = new Promise<undefined>((resolve) => {
+      timeoutId = window.setTimeout(() => resolve(undefined), timeoutMs);
+    });
+    const ready = await Promise.race([navigator.serviceWorker.ready, timeoutPromise]);
+    return ready ?? existing;
+  } finally {
+    if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+  }
+}
+
+export async function sendSystemNotification(
+  title: string,
+  options: NotificationOptions,
+): Promise<
+  | { ok: true; method: 'serviceWorker' | 'notification' }
+  | { ok: false; error: string }
+> {
+  if (!isNotificationsSupported()) {
+    return { ok: false, error: 'Este navegador no soporta notificaciones.' };
   }
 
-  const options: NotificationOptions = {
+  if (Notification.permission !== 'granted') {
+    return {
+      ok: false,
+      error: `Permiso de notificaciones no concedido (estado: ${Notification.permission}).`,
+    };
+  }
+
+  let swError: string | null = null;
+
+  if ('serviceWorker' in navigator) {
+    try {
+      const reg = await getActiveServiceWorkerRegistration(SW_READY_TIMEOUT_MS);
+      if (reg?.active) {
+        await reg.showNotification(title, options);
+        return { ok: true, method: 'serviceWorker' };
+      }
+    } catch (err) {
+      swError = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  try {
+    new Notification(title, options);
+    return { ok: true, method: 'notification' };
+  } catch (err) {
+    const fallbackError = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      error: swError
+        ? `Service Worker: ${swError} · Fallback: ${fallbackError}`
+        : fallbackError,
+    };
+  }
+}
+
+function buildNotificationOptions(body: string): NotificationOptions {
+  return {
     body,
     icon: '/icon-192x192.png',
     tag: 'mff-next-payment',
   };
-
-  try {
-    new Notification(NOTIFICATION_TITLE, options);
-    return true;
-  } catch {
-    // Some mobile browsers (e.g., Android Chrome PWAs) require the Service Worker API.
-    if ('serviceWorker' in navigator) {
-      void navigator.serviceWorker.ready
-        .then((registration) => registration.showNotification(NOTIFICATION_TITLE, options))
-        .catch(() => {
-          // Ignore fallback errors.
-        });
-      return true;
-    }
-    return false;
-  }
 }
 
 export function usePaymentNotifications(nextPaymentDate: string | null) {
@@ -165,7 +213,7 @@ export function usePaymentNotifications(nextPaymentDate: string | null) {
     setPermission(currentPermission);
   }, []);
 
-  const checkAndTriggerNotification = useCallback(() => {
+  const checkAndTriggerNotification = useCallback(async () => {
     const currentPermission = getPermissionState();
     setPermission(currentPermission);
 
@@ -182,20 +230,23 @@ export function usePaymentNotifications(nextPaymentDate: string | null) {
     const body = buildPaymentNotificationBody(nextPaymentDate, daysUntil, false);
     if (!body) return;
 
-    const sent = showBrowserNotification(body);
-    if (sent) {
+    const result = await sendSystemNotification(
+      NOTIFICATION_TITLE,
+      buildNotificationOptions(body),
+    );
+    if (result.ok) {
       writeLastSentDate(todayIso);
     }
   }, [daysBefore, nextPaymentDate]);
 
   useEffect(() => {
-    checkAndTriggerNotification();
+    void checkAndTriggerNotification();
   }, [checkAndTriggerNotification]);
 
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        checkAndTriggerNotification();
+        void checkAndTriggerNotification();
       }
     };
 
@@ -208,6 +259,10 @@ export function usePaymentNotifications(nextPaymentDate: string | null) {
 
     if (!isNotificationsSupported()) {
       setPermission('unsupported');
+      setFeedback({
+        kind: 'warning',
+        message: 'Este navegador no soporta notificaciones.',
+      });
       return;
     }
 
@@ -215,8 +270,13 @@ export function usePaymentNotifications(nextPaymentDate: string | null) {
     if (currentPermission === 'default') {
       try {
         currentPermission = await Notification.requestPermission();
-      } catch {
-        currentPermission = Notification.permission;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        setFeedback({
+          kind: 'warning',
+          message: `Error al pedir permiso: ${message}`,
+        });
+        return;
       }
     }
 
@@ -228,14 +288,17 @@ export function usePaymentNotifications(nextPaymentDate: string | null) {
 
     const daysUntil = computeDaysUntilPayment(nextPaymentDate);
     const body = buildPaymentNotificationBody(nextPaymentDate, daysUntil, true);
-    const sent = showBrowserNotification(body);
+    const result = await sendSystemNotification(
+      NOTIFICATION_TITLE,
+      buildNotificationOptions(body),
+    );
 
-    if (sent) {
+    if (result.ok) {
       setFeedback({ kind: 'info', message: 'Notificación de prueba enviada.' });
     } else {
       setFeedback({
         kind: 'warning',
-        message: 'No se pudo mostrar la notificación en este navegador.',
+        message: `Error al enviar la notificación: ${result.error}`,
       });
     }
   }, [nextPaymentDate]);

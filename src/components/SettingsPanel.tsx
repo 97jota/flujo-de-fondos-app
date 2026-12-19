@@ -233,7 +233,7 @@ export function SettingsPanel({
         )}
 
         {notificationDays > 0 && (
-          <div className="mt-4 flex flex-wrap items-center gap-3">
+          <div className="mt-4 space-y-2">
             <button
               type="button"
               onClick={onTestNotification}
@@ -244,14 +244,14 @@ export function SettingsPanel({
             </button>
 
             {notificationFeedback && (
-              <span
-                role="status"
-                className={`text-xs ${
-                  notificationFeedback.kind === 'warning' ? 'text-warning' : 'text-accent-text'
+              <p
+                role={notificationFeedback.kind === 'warning' ? 'alert' : 'status'}
+                className={`text-xs leading-relaxed break-words ${
+                  notificationFeedback.kind === 'warning' ? 'text-warning-strong' : 'text-accent-text'
                 }`}
               >
                 {notificationFeedback.message}
-              </span>
+              </p>
             )}
           </div>
         )}
