@@ -27,14 +27,47 @@ interface CashFlowCalendarProps {
   onGoToPortfolio?: () => void;
 }
 
+const MONTH_NAMES = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
+
+interface MonthGroup {
+  key: string; // YYYY-MM
+  monthIndex: number;
+  label: string;
+  dates: DateGroup[];
+  assetCount: number;
+  totals: CurrencyTotals;
+  currencies: string[];
+  hasSoonPayment: boolean;
+}
+
 interface YearGroup {
   year: number;
+  months: MonthGroup[];
   dates: DateGroup[];
   totals: CurrencyTotals;
 }
 
 function formatAssetCount(count: number): string {
   return count === 1 ? '1 activo' : `${count} activos`;
+}
+
+function formatYearMeta(monthsCount: number, datesCount: number): string {
+  const monthsLabel = monthsCount === 1 ? '1 mes' : `${monthsCount} meses`;
+  const datesLabel = datesCount === 1 ? '1 fecha' : `${datesCount} fechas`;
+  return `${monthsLabel} · ${datesLabel}`;
 }
 
 export function CashFlowCalendar({
@@ -49,6 +82,7 @@ export function CashFlowCalendar({
   onGoToPortfolio,
 }: CashFlowCalendarProps) {
   const [collapsedYears, setCollapsedYears] = useState<Set<number>>(() => new Set());
+  const [expandedMonths, setExpandedMonths] = useState<Set<string>>(() => new Set());
   const [isTotalsExpanded, setIsTotalsExpanded] = useState<boolean>(false);
   const [isFiltersOpen, setIsFiltersOpen] = useState<boolean>(false);
   const [selectedDateIso, setSelectedDateIso] = useState<string | null>(null);
@@ -114,18 +148,60 @@ export function CashFlowCalendar({
 
   const yearGroups = useMemo<YearGroup[]>(() => {
     const groups: YearGroup[] = [];
+    const monthTickers = new Map<string, Set<string>>();
+
     for (const dateGroup of dateGroups) {
-      let current = groups[groups.length - 1];
-      if (!current || current.year !== dateGroup.year) {
-        current = { year: dateGroup.year, dates: [], totals: {} };
-        groups.push(current);
+      let currentYear = groups[groups.length - 1];
+      if (!currentYear || currentYear.year !== dateGroup.year) {
+        currentYear = { year: dateGroup.year, months: [], dates: [], totals: {} };
+        groups.push(currentYear);
       }
-      current.dates.push(dateGroup);
-      for (const currency of dateGroup.currencies) {
-        current.totals[currency] =
-          (current.totals[currency] ?? 0) + dateGroup.byCurrency[currency].total;
+      currentYear.dates.push(dateGroup);
+
+      const monthKey = dateGroup.fecha.slice(0, 7);
+      const monthIndex = Number(dateGroup.fecha.slice(5, 7)) - 1;
+      let currentMonth = currentYear.months[currentYear.months.length - 1];
+      if (!currentMonth || currentMonth.key !== monthKey) {
+        currentMonth = {
+          key: monthKey,
+          monthIndex,
+          label: MONTH_NAMES[monthIndex] ?? monthKey,
+          dates: [],
+          assetCount: 0,
+          totals: {},
+          currencies: [],
+          hasSoonPayment: false,
+        };
+        currentYear.months.push(currentMonth);
+      }
+
+      currentMonth.dates.push(dateGroup);
+      if (dateGroup.daysUntil <= 30) {
+        currentMonth.hasSoonPayment = true;
+      }
+
+      let tickerSet = monthTickers.get(monthKey);
+      if (!tickerSet) {
+        tickerSet = new Set<string>();
+        monthTickers.set(monthKey, tickerSet);
+      }
+      for (const row of dateGroup.rows) {
+        tickerSet.add(row.ticker);
+        const unifiedCurrency = normalizeSummaryCurrency(row.moneda);
+        currentMonth.totals[unifiedCurrency] =
+          (currentMonth.totals[unifiedCurrency] ?? 0) + row.total;
+        currentYear.totals[unifiedCurrency] =
+          (currentYear.totals[unifiedCurrency] ?? 0) + row.total;
       }
     }
+
+    for (const yearGroup of groups) {
+      for (const monthGroup of yearGroup.months) {
+        monthGroup.assetCount = monthTickers.get(monthGroup.key)?.size ?? 0;
+        monthGroup.currencies = getSortedCurrencies(monthGroup.totals);
+      }
+    }
+
     return groups;
   }, [dateGroups]);
 
@@ -158,6 +234,18 @@ export function CashFlowCalendar({
         next.delete(year);
       } else {
         next.add(year);
+      }
+      return next;
+    });
+  }
+
+  function toggleMonth(monthKey: string) {
+    setExpandedMonths((prev) => {
+      const next = new Set(prev);
+      if (next.has(monthKey)) {
+        next.delete(monthKey);
+      } else {
+        next.add(monthKey);
       }
       return next;
     });
@@ -296,7 +384,9 @@ export function CashFlowCalendar({
                         key={group.year}
                         group={group}
                         isCollapsed={isCollapsed}
+                        expandedMonths={expandedMonths}
                         onToggle={() => toggleYear(group.year)}
+                        onToggleMonth={toggleMonth}
                         onSelectDate={(fecha) => setSelectedDateIso(fecha)}
                       />
                     );
@@ -373,8 +463,7 @@ export function CashFlowCalendar({
               <div className="divide-y divide-line">
               {yearGroups.map((group) => {
                 const isCollapsed = collapsedYears.has(group.year);
-                const datesCountLabel =
-                  group.dates.length === 1 ? '1 fecha' : `${group.dates.length} fechas`;
+                const yearMeta = formatYearMeta(group.months.length, group.dates.length);
 
                 return (
                   <div key={group.year}>
@@ -395,72 +484,124 @@ export function CashFlowCalendar({
                           {group.year}
                           <span className="font-normal text-ink-muted">
                             <span aria-hidden="true"> · </span>
-                            {datesCountLabel}
+                            {yearMeta}
                           </span>
                         </span>
                       </span>
                     </button>
 
                     {!isCollapsed && (
-                      <ul className="divide-y divide-line border-t border-line">
-                        {group.dates.map((dateGroup) => {
-                          const isSoon = dateGroup.daysUntil <= 30;
-                          const formattedDate = formatDateAR(dateGroup.fecha);
+                      <div className="divide-y divide-line border-t border-line">
+                        {group.months.map((monthGroup) => {
+                          const isMonthExpanded = expandedMonths.has(monthGroup.key);
 
                           return (
-                            <li key={dateGroup.fecha}>
+                            <div key={monthGroup.key}>
                               <button
                                 type="button"
-                                onClick={() => setSelectedDateIso(dateGroup.fecha)}
-                                aria-label={`Ver detalle de cobros del ${formattedDate}`}
-                                className="w-full text-left px-4 py-3.5 hover:bg-surface-hover/65 active:bg-surface-hover transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent/60"
+                                onClick={() => toggleMonth(monthGroup.key)}
+                                aria-expanded={isMonthExpanded}
+                                className="w-full min-h-[50px] bg-surface hover:bg-surface-hover/55 active:bg-surface-hover px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent/60"
                               >
-                                <div className="flex items-center justify-between gap-3">
-                                  <div className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                                    <span className="font-mono tabular-nums text-sm font-semibold text-ink">
-                                      {formattedDate}
+                                <span className="flex items-center gap-2 min-w-0 flex-1">
+                                  <ChevronDown
+                                    aria-hidden="true"
+                                    className={`h-4 w-4 text-ink-muted shrink-0 transition-transform duration-150 ${
+                                      isMonthExpanded ? 'rotate-0' : '-rotate-90'
+                                    }`}
+                                  />
+                                  <span className="min-w-0 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                                    <span className="text-sm font-semibold text-ink">
+                                      {monthGroup.label}
                                     </span>
                                     <span aria-hidden="true" className="text-ink-dim text-xs">
                                       ·
                                     </span>
-                                    <span className="text-[13px] font-medium text-ink-bright">
-                                      {formatAssetCount(dateGroup.rows.length)}
+                                    <span className="text-xs text-ink-muted whitespace-nowrap">
+                                      {formatAssetCount(monthGroup.assetCount)}
                                     </span>
-                                    {isSoon && (
-                                      <span className="text-xs text-accent-text whitespace-nowrap">
-                                        <span aria-hidden="true">· </span>
-                                        {formatRelativeDays(dateGroup.daysUntil)}
-                                      </span>
-                                    )}
-                                  </div>
+                                  </span>
+                                </span>
 
-                                  <div className="flex items-center gap-1 shrink-0">
-                                    <div className="text-right space-y-0.5">
-                                      {dateGroup.currencies.map((currency) => (
-                                        <p
-                                          key={currency}
-                                          className={`font-mono tabular-nums text-sm font-semibold whitespace-nowrap leading-tight ${
-                                            isSoon ? 'text-accent-text' : 'text-ink'
-                                          }`}
-                                        >
-                                          {formatMoney(
-                                            dateGroup.byCurrency[currency].total,
-                                            currency,
-                                          )}
-                                        </p>
-                                      ))}
-                                    </div>
-                                    <ChevronRight
-                                      aria-hidden="true"
-                                      className="h-4 w-4 text-ink-dim shrink-0"
-                                    />
-                                  </div>
+                                <div className="text-right space-y-0.5 shrink-0">
+                                  {monthGroup.currencies.map((currency) => (
+                                    <p
+                                      key={currency}
+                                      className={`font-mono tabular-nums text-sm font-semibold whitespace-nowrap leading-tight ${
+                                        monthGroup.hasSoonPayment ? 'text-accent-text' : 'text-ink'
+                                      }`}
+                                    >
+                                      {formatMoney(monthGroup.totals[currency], currency)}
+                                    </p>
+                                  ))}
                                 </div>
                               </button>
-                            </li>
+
+                              {isMonthExpanded && (
+                                <ul className="divide-y divide-line border-t border-line bg-canvas/35">
+                                  {monthGroup.dates.map((dateGroup) => {
+                                    const isSoon = dateGroup.daysUntil <= 30;
+                                    const formattedDate = formatDateAR(dateGroup.fecha);
+
+                                    return (
+                                      <li key={dateGroup.fecha}>
+                                        <button
+                                          type="button"
+                                          onClick={() => setSelectedDateIso(dateGroup.fecha)}
+                                          aria-label={`Ver detalle de cobros del ${formattedDate}`}
+                                          className="w-full text-left pl-9 pr-4 py-3 hover:bg-surface-hover/65 active:bg-surface-hover transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent/60"
+                                        >
+                                          <div className="flex items-center justify-between gap-3">
+                                            <div className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                                              <span className="font-mono tabular-nums text-[13px] font-semibold text-ink">
+                                                {formattedDate}
+                                              </span>
+                                              <span aria-hidden="true" className="text-ink-dim text-xs">
+                                                ·
+                                              </span>
+                                              <span className="text-xs font-medium text-ink-bright">
+                                                {formatAssetCount(dateGroup.rows.length)}
+                                              </span>
+                                              {isSoon && (
+                                                <span className="text-xs text-accent-text whitespace-nowrap">
+                                                  <span aria-hidden="true">· </span>
+                                                  {formatRelativeDays(dateGroup.daysUntil)}
+                                                </span>
+                                              )}
+                                            </div>
+
+                                            <div className="flex items-center gap-1 shrink-0">
+                                              <div className="text-right space-y-0.5">
+                                                {dateGroup.currencies.map((currency) => (
+                                                  <p
+                                                    key={currency}
+                                                    className={`font-mono tabular-nums text-[13px] font-semibold whitespace-nowrap leading-tight ${
+                                                      isSoon ? 'text-accent-text' : 'text-ink'
+                                                    }`}
+                                                  >
+                                                    {formatMoney(
+                                                      dateGroup.byCurrency[currency].total,
+                                                      currency,
+                                                    )}
+                                                  </p>
+                                                ))}
+                                              </div>
+                                              <ChevronRight
+                                                aria-hidden="true"
+                                                className="h-4 w-4 text-ink-dim shrink-0"
+                                              />
+                                            </div>
+                                          </div>
+                                        </button>
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              )}
+                            </div>
                           );
                         })}
-                      </ul>
+                      </div>
                     )}
                   </div>
                 );
@@ -545,18 +686,21 @@ export function CashFlowCalendar({
 interface YearTableSectionProps {
   group: YearGroup;
   isCollapsed: boolean;
+  expandedMonths: Set<string>;
   onToggle: () => void;
+  onToggleMonth: (monthKey: string) => void;
   onSelectDate: (fecha: string) => void;
 }
 
 function YearTableSection({
   group,
   isCollapsed,
+  expandedMonths,
   onToggle,
+  onToggleMonth,
   onSelectDate,
 }: YearTableSectionProps) {
-  const datesCountLabel =
-    group.dates.length === 1 ? '1 fecha' : `${group.dates.length} fechas`;
+  const yearMeta = formatYearMeta(group.months.length, group.dates.length);
 
   return (
     <>
@@ -579,7 +723,7 @@ function YearTableSection({
                 {group.year}
                 <span className="font-normal text-ink-muted">
                   <span aria-hidden="true"> · </span>
-                  {datesCountLabel}
+                  {yearMeta}
                 </span>
               </span>
             </span>
@@ -588,7 +732,87 @@ function YearTableSection({
       </tr>
 
       {!isCollapsed &&
-        group.dates.map((dateGroup) => {
+        group.months.map((monthGroup) => {
+          const isMonthExpanded = expandedMonths.has(monthGroup.key);
+
+          return (
+            <MonthTableRows
+              key={monthGroup.key}
+              monthGroup={monthGroup}
+              isExpanded={isMonthExpanded}
+              onToggle={() => onToggleMonth(monthGroup.key)}
+              onSelectDate={onSelectDate}
+            />
+          );
+        })}
+    </>
+  );
+}
+
+interface MonthTableRowsProps {
+  monthGroup: MonthGroup;
+  isExpanded: boolean;
+  onToggle: () => void;
+  onSelectDate: (fecha: string) => void;
+}
+
+function MonthTableRows({
+  monthGroup,
+  isExpanded,
+  onToggle,
+  onSelectDate,
+}: MonthTableRowsProps) {
+  return (
+    <>
+      <tr
+        role="button"
+        tabIndex={0}
+        aria-expanded={isExpanded}
+        onClick={onToggle}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onToggle();
+          }
+        }}
+        className="bg-surface border-b border-line hover:bg-surface-hover/55 transition-colors cursor-pointer focus:outline-none focus-visible:bg-surface-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent/60"
+      >
+        <td className="py-3 pl-5 pr-3 align-middle">
+          <span className="flex items-center gap-2 min-w-0">
+            <ChevronDown
+              aria-hidden="true"
+              className={`h-4 w-4 text-ink-muted shrink-0 transition-transform duration-150 ${
+                isExpanded ? 'rotate-0' : '-rotate-90'
+              }`}
+            />
+            <span className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
+              <span className="text-sm font-semibold text-ink">{monthGroup.label}</span>
+              <span aria-hidden="true" className="text-ink-dim text-xs">
+                ·
+              </span>
+              <span className="text-xs text-ink-muted whitespace-nowrap">
+                {formatAssetCount(monthGroup.assetCount)}
+              </span>
+            </span>
+          </span>
+        </td>
+
+        <td className="py-3 pl-3 pr-5 text-right align-middle font-mono tabular-nums text-sm font-semibold whitespace-nowrap">
+          <div className="space-y-0.5">
+            {monthGroup.currencies.map((currency) => (
+              <p
+                key={currency}
+                className={monthGroup.hasSoonPayment ? 'text-accent-text' : 'text-ink'}
+              >
+                {formatMoney(monthGroup.totals[currency], currency)}
+              </p>
+            ))}
+          </div>
+        </td>
+      </tr>
+
+      {isExpanded &&
+        monthGroup.dates.map((dateGroup) => {
           const isSoon = dateGroup.daysUntil <= 30;
           const formattedDate = formatDateAR(dateGroup.fecha);
 
@@ -605,17 +829,17 @@ function YearTableSection({
                   onSelectDate(dateGroup.fecha);
                 }
               }}
-              className="border-b border-line hover:bg-surface-hover/65 transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:bg-surface-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent/60"
+              className="bg-canvas/35 border-b border-line hover:bg-surface-hover/65 transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:bg-surface-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent/60"
             >
-              <td className="py-3.5 pl-5 pr-3 align-middle">
+              <td className="py-3 pl-11 pr-3 align-middle">
                 <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                  <span className="font-mono tabular-nums text-sm font-semibold text-ink">
+                  <span className="font-mono tabular-nums text-[13px] font-semibold text-ink">
                     {formattedDate}
                   </span>
                   <span aria-hidden="true" className="text-ink-dim text-xs">
                     ·
                   </span>
-                  <span className="text-[13px] font-medium text-ink-bright">
+                  <span className="text-xs font-medium text-ink-bright">
                     {formatAssetCount(dateGroup.rows.length)}
                   </span>
                   {isSoon && (
@@ -627,7 +851,7 @@ function YearTableSection({
                 </div>
               </td>
 
-              <td className="py-3.5 pl-3 pr-5 text-right align-middle font-mono tabular-nums text-sm font-semibold whitespace-nowrap">
+              <td className="py-3 pl-3 pr-5 text-right align-middle font-mono tabular-nums text-[13px] font-semibold whitespace-nowrap">
                 <div className="inline-flex items-center justify-end gap-1.5">
                   <div className="space-y-0.5">
                     {dateGroup.currencies.map((currency) => (
