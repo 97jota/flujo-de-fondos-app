@@ -98,28 +98,6 @@ function buildPaymentNotificationBody(
   return '';
 }
 
-const SW_READY_TIMEOUT_MS = 2000;
-
-async function getActiveServiceWorkerRegistration(
-  timeoutMs = SW_READY_TIMEOUT_MS,
-): Promise<ServiceWorkerRegistration | undefined> {
-  if (!('serviceWorker' in navigator)) return undefined;
-
-  const existing = await navigator.serviceWorker.getRegistration();
-  if (existing?.active) return existing;
-
-  let timeoutId: number | undefined;
-  try {
-    const timeoutPromise = new Promise<undefined>((resolve) => {
-      timeoutId = window.setTimeout(() => resolve(undefined), timeoutMs);
-    });
-    const ready = await Promise.race([navigator.serviceWorker.ready, timeoutPromise]);
-    return ready ?? existing;
-  } finally {
-    if (timeoutId !== undefined) window.clearTimeout(timeoutId);
-  }
-}
-
 export async function sendSystemNotification(
   title: string,
   options: NotificationOptions,
@@ -138,17 +116,21 @@ export async function sendSystemNotification(
     };
   }
 
-  let swError: string | null = null;
-
   if ('serviceWorker' in navigator) {
     try {
-      const reg = await getActiveServiceWorkerRegistration(SW_READY_TIMEOUT_MS);
-      if (reg?.active) {
-        await reg.showNotification(title, options);
-        return { ok: true, method: 'serviceWorker' };
+      const baseUrl = import.meta.env.BASE_URL;
+      let reg = await navigator.serviceWorker.getRegistration(baseUrl);
+      if (!reg) {
+        reg = await navigator.serviceWorker.register(`${baseUrl}sw.js`, {
+          scope: baseUrl,
+        });
       }
+      const readyReg = await navigator.serviceWorker.ready;
+      await readyReg.showNotification(title, options);
+      return { ok: true, method: 'serviceWorker' };
     } catch (err) {
-      swError = err instanceof Error ? err.message : String(err);
+      const message = err instanceof Error ? err.message : String(err);
+      return { ok: false, error: message };
     }
   }
 
@@ -156,20 +138,15 @@ export async function sendSystemNotification(
     new Notification(title, options);
     return { ok: true, method: 'notification' };
   } catch (err) {
-    const fallbackError = err instanceof Error ? err.message : String(err);
-    return {
-      ok: false,
-      error: swError
-        ? `Service Worker: ${swError} · Fallback: ${fallbackError}`
-        : fallbackError,
-    };
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: message };
   }
 }
 
 function buildNotificationOptions(body: string): NotificationOptions {
   return {
     body,
-    icon: '/icon-192x192.png',
+    icon: `${import.meta.env.BASE_URL}icon-192x192.png`,
     tag: 'mff-next-payment',
   };
 }
